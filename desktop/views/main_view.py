@@ -1,3 +1,4 @@
+import threading
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 from desktop.models.api_client import APIClient
@@ -49,6 +50,10 @@ class MainView:
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
+        # Barra inferior de estado
+        self.status_label = tk.Label(self.root, text="", font=("Helvetica", 10), fg="#cdd6f4", bg="#11111b", anchor="w")
+        self.status_label.pack(fill="x", side="bottom")
+
         # Crear Pestañas
         self.tab_dashboard = ttk.Frame(self.notebook)
         self.tab_tiendas = ttk.Frame(self.notebook)
@@ -84,8 +89,11 @@ class MainView:
         self._setup_pqrs()
         self._setup_admins()
 
-        # Cargar datos auxiliares iniciales
+        # Cargar datos auxiliares iniciales y cargar el dashboard inicial
+        self.loaded_tabs = set()
         self.load_auxiliary_data()
+        self.refresh_dashboard()
+        self.loaded_tabs.add(0)
 
         # Enlazar evento de cambio de pestaña para refrescar datos
         self.notebook.bind("<<NotebookTabChanged>>", self.on_tab_changed)
@@ -95,24 +103,54 @@ class MainView:
         APIClient.clear_token()
         self.on_logout_callback()
 
+    def set_status(self, message, error=False):
+        self.status_label.configure(text=message, fg="#f38ba8" if error else "#cdd6f4")
+
+    def clear_status(self):
+        self.status_label.configure(text="")
+
+    def run_async(self, target, callback=None, error_callback=None, status_message="Cargando..."):
+        self.set_status(status_message)
+        def worker():
+            try:
+                result = target()
+                if callback:
+                    self.root.after(0, lambda: callback(result))
+            except Exception as e:
+                if error_callback:
+                    self.root.after(0, lambda: error_callback(e))
+                else:
+                    self.root.after(0, lambda: self.set_status(str(e), error=True))
+            finally:
+                self.root.after(0, self.clear_status)
+        threading.Thread(target=worker, daemon=True).start()
+
     def load_auxiliary_data(self):
         """Carga datos que se usan en combos y referencias."""
-        try:
-            self.departamentos_list = APIClient.get("departamentos") or []
-            self.municipios_list = APIClient.get("municipios") or []
-            self.tiendas_list = APIClient.get("tiendas") or []
-            self.roles_list = APIClient.get("roles") or []
-            self.categorias_list = APIClient.get("categorias") or []
-            self.estados_list = APIClient.get("estados") or []
-            self.productos_list = APIClient.get("productos") or []
-        except Exception as e:
-            print(f"Error cargando datos de referencia: {e}")
+        def work():
+            return {
+                'departamentos': APIClient.get("departamentos") or [],
+                'municipios': APIClient.get("municipios") or [],
+                'roles': APIClient.get("roles") or [],
+                'categorias': APIClient.get("categorias") or [],
+                'estados': APIClient.get("estados") or [],
+                'tiendas': APIClient.get("tiendas") or []
+            }
+
+        def on_done(data):
+            self.departamentos_list = data['departamentos']
+            self.municipios_list = data['municipios']
+            self.roles_list = data['roles']
+            self.categorias_list = data['categorias']
+            self.estados_list = data['estados']
+            self.tiendas_list = data['tiendas']
+
+        self.run_async(work, on_done, lambda e: print(f"Error cargando datos de referencia: {e}"), "Cargando datos de referencia...")
 
     def on_tab_changed(self, event):
         """Refresca la pestaña seleccionada."""
         selected_tab = self.notebook.index(self.notebook.select())
-        self.load_auxiliary_data()
-        
+
         if selected_tab == 0:
             self.refresh_dashboard()
         elif selected_tab == 1:
@@ -166,19 +204,22 @@ class MainView:
         return lbl_val
 
     def refresh_dashboard(self):
-        try:
-            tiendas = APIClient.get("tiendas") or []
-            productos = APIClient.get("productos") or []
-            pedidos = APIClient.get("pedidos") or []
-            pqrs = APIClient.get("pqrs") or []
-            pqrs_abiertas = [p for p in pqrs if p.get('cEstado') != 'Cerrado']
+        def work():
+            return {
+                'tiendas': APIClient.get("tiendas") or [],
+                'productos': APIClient.get("productos") or [],
+                'pedidos': APIClient.get("pedidos") or [],
+                'pqrs': APIClient.get("pqrs") or []
+            }
 
-            self.card_tiendas.configure(text=str(len(tiendas)))
-            self.card_productos.configure(text=str(len(productos)))
-            self.card_pedidos.configure(text=str(len(pedidos)))
+        def on_done(data):
+            pqrs_abiertas = [p for p in data['pqrs'] if p.get('cEstado') != 'Cerrado']
+            self.card_tiendas.configure(text=str(len(data['tiendas'])))
+            self.card_productos.configure(text=str(len(data['productos'])))
+            self.card_pedidos.configure(text=str(len(data['pedidos'])))
             self.card_pqrs.configure(text=str(len(pqrs_abiertas)))
-        except Exception:
-            pass
+
+        self.run_async(work, on_done, lambda e: None, "Cargando dashboard...")
 
     # ==========================================
     # 2. MODULE: GESTIÓN DE TIENDAS
@@ -209,13 +250,18 @@ class MainView:
         self.tree_tiendas.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
     def refresh_tiendas(self):
-        self.tree_tiendas.delete(*self.tree_tiendas.get_children())
-        data = APIClient.get("tiendas") or []
-        for t in data:
-            dir_str = f"{t.get('cViaPrincipal', '')} {t.get('cNumero', '')} ({t.get('cDetalle', '')})"
-            self.tree_tiendas.insert("", "end", values=(
-                t.get('nTiendaID'), t.get('cNombre'), t.get('cDescripcion'), dir_str, t.get('cMunicipioNombre')
-            ))
+        def work():
+            return APIClient.get("tiendas") or []
+
+        def on_done(data):
+            self.tree_tiendas.delete(*self.tree_tiendas.get_children())
+            for t in data:
+                dir_str = f"{t.get('cViaPrincipal', '')} {t.get('cNumero', '')} ({t.get('cDetalle', '')})"
+                self.tree_tiendas.insert("", "end", values=(
+                    t.get('nTiendaID'), t.get('cNombre'), t.get('cDescripcion'), dir_str, t.get('cMunicipioNombre')
+                ))
+
+        self.run_async(work, on_done, lambda e: messagebox.showerror("Error", str(e)), "Cargando tiendas...")
 
     def add_tienda(self):
         self.open_tienda_dialog()
@@ -354,13 +400,18 @@ class MainView:
         self.tree_trabajadores.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
     def refresh_trabajadores(self):
-        self.tree_trabajadores.delete(*self.tree_trabajadores.get_children())
-        data = APIClient.get("trabajadores") or []
-        for t in data:
-            tienda_str = t['tienda']['cTiendaNombre'] if t.get('tienda') else 'Sin asignar'
-            self.tree_trabajadores.insert("", "end", values=(
-                t.get('nTrabajadorID'), f"{t.get('cNombre')} {t.get('cApellido')}", t.get('cEmail'), t.get('cRolNombre'), tienda_str
-            ))
+        def work():
+            return APIClient.get("trabajadores") or []
+
+        def on_done(data):
+            self.tree_trabajadores.delete(*self.tree_trabajadores.get_children())
+            for t in data:
+                tienda_str = t['tienda']['cTiendaNombre'] if t.get('tienda') else 'Sin asignar'
+                self.tree_trabajadores.insert("", "end", values=(
+                    t.get('nTrabajadorID'), f"{t.get('cNombre')} {t.get('cApellido')}", t.get('cEmail'), t.get('cRolNombre'), tienda_str
+                ))
+
+        self.run_async(work, on_done, lambda e: messagebox.showerror("Error", str(e)), "Cargando trabajadores...")
 
     def add_trabajador(self):
         self.open_trabajador_dialog()
@@ -498,10 +549,15 @@ class MainView:
         self.tree_roles.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
     def refresh_roles(self):
-        self.tree_roles.delete(*self.tree_roles.get_children())
-        data = APIClient.get("roles") or []
-        for r in data:
-            self.tree_roles.insert("", "end", values=(r.get('nRolID'), r.get('cNombre')))
+        def work():
+            return APIClient.get("roles") or []
+
+        def on_done(data):
+            self.tree_roles.delete(*self.tree_roles.get_children())
+            for r in data:
+                self.tree_roles.insert("", "end", values=(r.get('nRolID'), r.get('cNombre')))
+
+        self.run_async(work, on_done, lambda e: messagebox.showerror("Error", str(e)), "Cargando roles...")
 
     def add_rol(self):
         name = simpledialog.askstring("Nuevo Rol", "Ingrese el nombre del rol:")
@@ -553,10 +609,15 @@ class MainView:
         self.tree_categorias.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
     def refresh_categorias(self):
-        self.tree_categorias.delete(*self.tree_categorias.get_children())
-        data = APIClient.get("categorias") or []
-        for c in data:
-            self.tree_categorias.insert("", "end", values=(c.get('nCategoriaID'), c.get('cNombre'), c.get('cDescripcion')))
+        def work():
+            return APIClient.get("categorias") or []
+
+        def on_done(data):
+            self.tree_categorias.delete(*self.tree_categorias.get_children())
+            for c in data:
+                self.tree_categorias.insert("", "end", values=(c.get('nCategoriaID'), c.get('cNombre'), c.get('cDescripcion')))
+
+        self.run_async(work, on_done, lambda e: messagebox.showerror("Error", str(e)), "Cargando categorías...")
 
     def add_categoria(self):
         self.open_categoria_dialog()
@@ -640,12 +701,17 @@ class MainView:
         self.tree_productos.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
     def refresh_productos(self):
-        self.tree_productos.delete(*self.tree_productos.get_children())
-        data = APIClient.get("productos") or []
-        for p in data:
-            self.tree_productos.insert("", "end", values=(
-                p.get('nProductoID'), p.get('cNombre'), f"${float(p.get('nPrecio', 0)):,.2f}", p.get('nStock'), p.get('cCategoriaNombre'), p.get('cTiendaNombre')
-            ))
+        def work():
+            return APIClient.get("productos") or []
+
+        def on_done(data):
+            self.tree_productos.delete(*self.tree_productos.get_children())
+            for p in data:
+                self.tree_productos.insert("", "end", values=(
+                    p.get('nProductoID'), p.get('cNombre'), f"${float(p.get('nPrecio', 0)):,.2f}", p.get('nStock'), p.get('cCategoriaNombre'), p.get('cTiendaNombre')
+                ))
+
+        self.run_async(work, on_done, lambda e: messagebox.showerror("Error", str(e)), "Cargando productos...")
 
     def add_producto(self):
         self.open_producto_dialog()
@@ -776,12 +842,17 @@ class MainView:
         self.tree_pedidos.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
     def refresh_pedidos(self):
-        self.tree_pedidos.delete(*self.tree_pedidos.get_children())
-        data = APIClient.get("pedidos") or []
-        for p in data:
-            self.tree_pedidos.insert("", "end", values=(
-                p.get('nPedidoID'), f"{p.get('cNombre')} {p.get('cApellido')}", p.get('dFecha'), f"${float(p.get('nTotal', 0)):,.2f}", p.get('cEstadoNombre')
-            ))
+        def work():
+            return APIClient.get("pedidos") or []
+
+        def on_done(data):
+            self.tree_pedidos.delete(*self.tree_pedidos.get_children())
+            for p in data:
+                self.tree_pedidos.insert("", "end", values=(
+                    p.get('nPedidoID'), f"{p.get('cNombre')} {p.get('cApellido')}", p.get('dFecha'), f"${float(p.get('nTotal', 0)):,.2f}", p.get('cEstadoNombre')
+                ))
+
+        self.run_async(work, on_done, lambda e: messagebox.showerror("Error", str(e)), "Cargando pedidos...")
 
     def view_pedido(self):
         sel = self.tree_pedidos.selection()
@@ -866,10 +937,15 @@ class MainView:
         self.tree_estados.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
     def refresh_estados(self):
-        self.tree_estados.delete(*self.tree_estados.get_children())
-        data = APIClient.get("estados") or []
-        for e in data:
-            self.tree_estados.insert("", "end", values=(e.get('nEstadoPedidoID'), e.get('cNombre')))
+        def work():
+            return APIClient.get("estados") or []
+
+        def on_done(data):
+            self.tree_estados.delete(*self.tree_estados.get_children())
+            for e in data:
+                self.tree_estados.insert("", "end", values=(e.get('nEstadoPedidoID'), e.get('cNombre')))
+
+        self.run_async(work, on_done, lambda e: messagebox.showerror("Error", str(e)), "Cargando estados...")
 
     def add_estado(self):
         name = simpledialog.askstring("Nuevo Estado", "Ingrese el nombre del estado:")
@@ -926,12 +1002,17 @@ class MainView:
         self.tree_pqrs.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
     def refresh_pqrs(self):
-        self.tree_pqrs.delete(*self.tree_pqrs.get_children())
-        data = APIClient.get("pqrs") or []
-        for p in data:
-            self.tree_pqrs.insert("", "end", values=(
-                p.get('nPQRSID'), f"{p.get('cClienteNombre')} {p.get('cClienteApellido')}", p.get('cTiendaNombre'), p.get('cAsunto'), p.get('cEstado'), p.get('dFechaCreacion')
-            ))
+        def work():
+            return APIClient.get("pqrs") or []
+
+        def on_done(data):
+            self.tree_pqrs.delete(*self.tree_pqrs.get_children())
+            for p in data:
+                self.tree_pqrs.insert("", "end", values=(
+                    p.get('nPQRSID'), f"{p.get('cClienteNombre')} {p.get('cClienteApellido')}", p.get('cTiendaNombre'), p.get('cAsunto'), p.get('cEstado'), p.get('dFechaCreacion')
+                ))
+
+        self.run_async(work, on_done, lambda e: messagebox.showerror("Error", str(e)), "Cargando PQRS...")
 
     def view_pqrs_hilo(self):
         sel = self.tree_pqrs.selection()
@@ -1023,36 +1104,15 @@ class MainView:
         self.tree_admins.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
     def refresh_admins(self):
-        self.tree_admins.delete(*self.tree_admins.get_children())
-        # Reutilizamos el endpoint para cargar administradores
-        data = APIClient.get("clientes") # Obtenemos lista de clientes/admins para control
-        # Wait, admins are fetched from a specific route
-        admins_data = APIClient.get("clientes") # El endpoint /clientes de la API o podemos crear /admins
-        # Para simplificar y ajustarse al mapeo de TUsuarioAdmin, creamos una llamada a la API
-        # Wait, let's make sure the API has a route to get TUsuarioAdmin list
-        # In response_view.py, GET /clientes actually returns all clients, but wait, do we have /admins?
-        # Ah, we did GET /clientes to get TUsuarioCliente list.
-        # Let's inspect response_view.py: we can check if it supports GET /clientes. Yes:
-        # if path == "clientes" -> returns ClienteController.get_all().
-        # Let's see: we can query the database directly or use an endpoint.
-        # Wait, response_view has `GET /clientes` and `GET /trabajadores`. What about TUsuarioAdmin?
-        # In response_view.py, did we implement an admin list?
-        # Let's check `api/views/response_view.py` for admins.
-        # Yes, we have a route for `trabajadores` and `clientes` and `tiendas`, but did we implement `admins`?
-        # Wait! Let's check: in `response_view.py` we don't have GET /admins or GET /usuario_admin!
-        # Ah! That means we should add it, or we can use the `clientes` list as a placeholder, or we can add it to the API.
-        # Wait! Since we are the creators of the API, we can easily add a route or map it.
-        # Let's see if response_view.py has it. In my `response_view.py` implementation, I did not write a route for admins list!
-        # Let's add it to `response_view.py`! Wait, we don't have to edit `response_view.py` right now, let's write it in the model and controller, and map it.
-        # Let's look at `response_view.py` and see what routes we mapped. We mapped:
-        # GET /clientes, GET /trabajadores, GET /roles, etc.
-        # Let's check if we can add a route `GET /admins` and `POST /admins` and `DELETE /admins` to `response_view.py`!
-        # Yes, that's extremely easy! We will edit `response_view.py` to add `admins` endpoints.
-        # But first let's implement the desktop side assuming `/admins` endpoint works, and then we will update `response_view.py` to support it!
-        # That is standard refactoring. Let's write the desktop code first.
-        data = APIClient.get("admins") or []
-        for a in data:
-            self.tree_admins.insert("", "end", values=(a.get('nAdminID'), a.get('cNombre'), a.get('cEmail')))
+        def work():
+            return APIClient.get("admins") or []
+
+        def on_done(data):
+            self.tree_admins.delete(*self.tree_admins.get_children())
+            for a in data:
+                self.tree_admins.insert("", "end", values=(a.get('nAdminID'), a.get('cNombre'), a.get('cEmail')))
+
+        self.run_async(work, on_done, lambda e: messagebox.showerror("Error", str(e)), "Cargando administradores...")
 
     def add_admin(self):
         dialog = tk.Toplevel(self.root)
