@@ -1,0 +1,214 @@
+CREATE DATABASE IF NOT EXISTS mercado_shop_db;
+USE mercado_shop_db;
+
+-- Desactivar llaves foráneas para evitar problemas al eliminar
+SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS THiloPQRS;
+DROP TABLE IF EXISTS TPQRS;
+DROP TABLE IF EXISTS TTiendaAdmin;
+DROP TABLE IF EXISTS TUsuarioAdmin;
+DROP TABLE IF EXISTS TTransaccionPasarela;
+DROP TABLE IF EXISTS TDetallePedido;
+DROP TABLE IF EXISTS TPedido;
+DROP TABLE IF EXISTS TTrabajadorTienda;
+DROP TABLE IF EXISTS TTrabajador;
+DROP TABLE IF EXISTS TProductos;
+DROP TABLE IF EXISTS TTiendas;
+DROP TABLE IF EXISTS TCarrito;
+DROP TABLE IF EXISTS TDireccionCliente;
+DROP TABLE IF EXISTS TUsuarioCliente;
+DROP TABLE IF EXISTS TCategoria;
+DROP TABLE IF EXISTS TRoles;
+DROP TABLE IF EXISTS TEstadoPedido;
+DROP TABLE IF EXISTS TDireccion;
+DROP TABLE IF EXISTS TMunicipio;
+DROP TABLE IF EXISTS TDepartamento;
+SET FOREIGN_KEY_CHECKS = 1;
+
+-- 1. TDepartamento
+CREATE TABLE TDepartamento (
+    nDepartamentoID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(100) NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 2. TMunicipio
+CREATE TABLE TMunicipio (
+    nMunicipioID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(100) NOT NULL,
+    nDepartamentoFK INT NOT NULL,
+    FOREIGN KEY (nDepartamentoFK) REFERENCES TDepartamento(nDepartamentoID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 3. TDireccion
+CREATE TABLE TDireccion (
+    nDireccionID INT AUTO_INCREMENT PRIMARY KEY,
+    cViaPrincipal VARCHAR(150) NOT NULL,
+    cNumero VARCHAR(50) NOT NULL,
+    cDetalle VARCHAR(150),
+    nMunicipioFK INT NOT NULL,
+    FOREIGN KEY (nMunicipioFK) REFERENCES TMunicipio(nMunicipioID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 4. TEstadoPedido
+CREATE TABLE TEstadoPedido (
+    nEstadoPedidoID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(50) NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 5. TRoles
+CREATE TABLE TRoles (
+    nRolID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(50) NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 6. TCategoria
+CREATE TABLE TCategoria (
+    nCategoriaID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(100) NOT NULL UNIQUE,
+    cDescripcion TEXT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 7. TUsuarioCliente
+CREATE TABLE TUsuarioCliente (
+    nClienteID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(100) NOT NULL,
+    cApellido VARCHAR(100) NOT NULL,
+    cEmail VARCHAR(150) NOT NULL UNIQUE,
+    cPasswordHash VARCHAR(255) NOT NULL,
+    cTelefono VARCHAR(20)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 8. TDireccionCliente
+CREATE TABLE TDireccionCliente (
+    nClienteFK INT NOT NULL,
+    nDireccionFK INT NOT NULL,
+    PRIMARY KEY (nClienteFK, nDireccionFK),
+    FOREIGN KEY (nClienteFK) REFERENCES TUsuarioCliente(nClienteID) ON DELETE CASCADE,
+    FOREIGN KEY (nDireccionFK) REFERENCES TDireccion(nDireccionID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 9. TTiendas
+CREATE TABLE TTiendas (
+    nTiendaID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(150) NOT NULL,
+    cDescripcion TEXT,
+    nDireccionFK INT,
+    FOREIGN KEY (nDireccionFK) REFERENCES TDireccion(nDireccionID) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 10. TProductos
+CREATE TABLE TProductos (
+    nProductoID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(150) NOT NULL,
+    cDescripcion TEXT,
+    nPrecio DECIMAL(10,2) NOT NULL,
+    nStock INT NOT NULL DEFAULT 0,
+    nCategoriaFK INT,
+    nTiendaFK INT NOT NULL,
+    FOREIGN KEY (nCategoriaFK) REFERENCES TCategoria(nCategoriaID) ON DELETE SET NULL,
+    FOREIGN KEY (nTiendaFK) REFERENCES TTiendas(nTiendaID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 11. TCarrito
+CREATE TABLE TCarrito (
+    nCarritoID INT AUTO_INCREMENT PRIMARY KEY,
+    nClienteFK INT NOT NULL,
+    nProductoFK INT NOT NULL,
+    nCantidad INT NOT NULL DEFAULT 1,
+    FOREIGN KEY (nClienteFK) REFERENCES TUsuarioCliente(nClienteID) ON DELETE CASCADE,
+    FOREIGN KEY (nProductoFK) REFERENCES TProductos(nProductoID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 12. TTrabajador
+CREATE TABLE TTrabajador (
+    nTrabajadorID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(100) NOT NULL,
+    cApellido VARCHAR(100) NOT NULL,
+    cEmail VARCHAR(150) NOT NULL UNIQUE,
+    cPasswordHash VARCHAR(255) NOT NULL,
+    nRolFK INT,
+    FOREIGN KEY (nRolFK) REFERENCES TRoles(nRolID) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 13. TTrabajadorTienda
+CREATE TABLE TTrabajadorTienda (
+    nTrabajadorFK INT NOT NULL,
+    nTiendaFK INT NOT NULL,
+    PRIMARY KEY (nTrabajadorFK, nTiendaFK),
+    FOREIGN KEY (nTrabajadorFK) REFERENCES TTrabajador(nTrabajadorID) ON DELETE CASCADE,
+    FOREIGN KEY (nTiendaFK) REFERENCES TTiendas(nTiendaID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 14. TPedido
+CREATE TABLE TPedido (
+    nPedidoID INT AUTO_INCREMENT PRIMARY KEY,
+    nClienteFK INT NOT NULL,
+    nEstadoPedidoFK INT NOT NULL,
+    dFecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    nTotal DECIMAL(10,2) NOT NULL,
+    nDireccionFK INT,
+    FOREIGN KEY (nClienteFK) REFERENCES TUsuarioCliente(nClienteID) ON DELETE CASCADE,
+    FOREIGN KEY (nEstadoPedidoFK) REFERENCES TEstadoPedido(nEstadoPedidoID) ON DELETE RESTRICT,
+    FOREIGN KEY (nDireccionFK) REFERENCES TDireccion(nDireccionID) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 15. TDetallePedido
+CREATE TABLE TDetallePedido (
+    nPedidoFK INT NOT NULL,
+    nProductoFK INT NOT NULL,
+    nCantidad INT NOT NULL,
+    nPrecioUnitario DECIMAL(10,2) NOT NULL,
+    PRIMARY KEY (nPedidoFK, nProductoFK),
+    FOREIGN KEY (nPedidoFK) REFERENCES TPedido(nPedidoID) ON DELETE CASCADE,
+    FOREIGN KEY (nProductoFK) REFERENCES TProductos(nProductoID) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 16. TTransaccionPasarela
+CREATE TABLE TTransaccionPasarela (
+    nTransaccionID INT AUTO_INCREMENT PRIMARY KEY,
+    nPedidoFK INT NOT NULL,
+    cMetodoPago VARCHAR(50) NOT NULL,
+    cEstado VARCHAR(50) NOT NULL,
+    dFecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (nPedidoFK) REFERENCES TPedido(nPedidoID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 17. TUsuarioAdmin
+CREATE TABLE TUsuarioAdmin (
+    nAdminID INT AUTO_INCREMENT PRIMARY KEY,
+    cNombre VARCHAR(100) NOT NULL,
+    cEmail VARCHAR(150) NOT NULL UNIQUE,
+    cPasswordHash VARCHAR(255) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 18. TTiendaAdmin
+CREATE TABLE TTiendaAdmin (
+    nAdminFK INT NOT NULL,
+    nTiendaFK INT NOT NULL,
+    PRIMARY KEY (nAdminFK, nTiendaFK),
+    FOREIGN KEY (nAdminFK) REFERENCES TUsuarioAdmin(nAdminID) ON DELETE CASCADE,
+    FOREIGN KEY (nTiendaFK) REFERENCES TTiendas(nTiendaID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 19. TPQRS
+CREATE TABLE TPQRS (
+    nPQRSID INT AUTO_INCREMENT PRIMARY KEY,
+    nClienteFK INT NOT NULL,
+    nTiendaFK INT NOT NULL,
+    cAsunto VARCHAR(150) NOT NULL,
+    cEstado VARCHAR(50) NOT NULL DEFAULT 'Abierto',
+    dFechaCreacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (nClienteFK) REFERENCES TUsuarioCliente(nClienteID) ON DELETE CASCADE,
+    FOREIGN KEY (nTiendaFK) REFERENCES TTiendas(nTiendaID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 20. THiloPQRS
+CREATE TABLE THiloPQRS (
+    nHiloID INT AUTO_INCREMENT PRIMARY KEY,
+    nPQRSID INT NOT NULL,
+    cRemitenteType ENUM('Cliente', 'Trabajador', 'Admin') NOT NULL,
+    nRemitenteID INT NOT NULL,
+    cMensaje TEXT NOT NULL,
+    dFecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (nPQRSID) REFERENCES TPQRS(nPQRSID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

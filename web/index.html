@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MercadoShop - Marketplace Local</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+    <!-- BARRA DE NAVEGACIÓN -->
+    <nav>
+        <a class="brand" href="#" data-target="client-catalog">🛍️ MercadoShop</a>
+        
+        <!-- Enlaces Invitado -->
+        <div class="nav-links" id="links-guest">
+            <a data-target="client-catalog">Catálogo</a>
+            <a data-target="login">Iniciar Sesión</a>
+            <a data-target="register" class="btn btn-primary" style="padding: 8px 16px; color:#1e1e2e;">Registrarse</a>
+        </div>
+
+        <!-- Enlaces Cliente Autenticado -->
+        <div class="nav-links" id="links-client" style="display: none;">
+            <span id="client-user-name" style="font-weight: 600; color: var(--primary);"></span>
+            <a data-target="client-catalog">Catálogo</a>
+            <a data-target="client-cart">🛒 Carrito</a>
+            <a data-target="client-orders">Mis Pedidos</a>
+            <a data-target="client-addresses">Direcciones</a>
+            <a data-target="client-pqrs">PQRS</a>
+            <a onclick="appController.handleLogout()" style="color: var(--danger);">Salir</a>
+        </div>
+
+        <!-- Enlaces Tienda Autenticado (Trabajadores) -->
+        <div class="nav-links" id="links-store" style="display: none;">
+            <span id="store-user-name" style="font-weight: 600; color: var(--success);"></span>
+            <a data-target="store-dashboard">Dashboard</a>
+            <a data-target="store-products">Productos</a>
+            <a data-target="store-orders">Pedidos Recibidos</a>
+            <a data-target="store-pqrs">PQRS</a>
+            <a onclick="appController.handleLogout()" style="color: var(--danger);">Salir</a>
+        </div>
+    </nav>
+
+    <!-- CONTENEDOR PRINCIPAL DE VISTAS -->
+    <div class="container">
+
+        <!-- ==================== VISTA LOGIN ==================== -->
+        <div class="view" id="view-login">
+            <div class="glass-card auth-form">
+                <h2 style="text-align: center; margin-bottom: 25px;">Iniciar Sesión</h2>
+                <form id="form-login">
+                    <div class="form-group">
+                        <label>Correo Electrónico:</label>
+                        <input type="email" id="login-email" placeholder="correo@ejemplo.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Contraseña:</label>
+                        <input type="password" id="login-password" placeholder="••••••••" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Tipo de Cuenta:</label>
+                        <select id="login-role">
+                            <option value="cliente">Cliente (Comprar)</option>
+                            <option value="trabajador">Tienda / Trabajador (Vender)</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px;">Ingresar</button>
+                </form>
+                <p style="text-align: center; margin-top: 20px; font-size: 0.9rem; color: var(--text-secondary);">
+                    ¿No tienes cuenta? <a href="#" data-target="register" style="color: var(--primary); text-decoration: none;">Regístrate aquí</a>
+                </p>
+            </div>
+        </div>
+
+        <!-- ==================== VISTA REGISTRO ==================== -->
+        <div class="view" id="view-register">
+            <div class="glass-card auth-form">
+                <h2 style="text-align: center; margin-bottom: 25px;">Registrarse como Cliente</h2>
+                <form id="form-register">
+                    <div class="form-group">
+                        <label>Nombre:</label>
+                        <input type="text" id="reg-name" placeholder="Juan" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Apellido:</label>
+                        <input type="text" id="reg-lastname" placeholder="Pérez" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Correo Electrónico:</label>
+                        <input type="email" id="reg-email" placeholder="correo@ejemplo.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Teléfono:</label>
+                        <input type="text" id="reg-phone" placeholder="3151234567" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Contraseña:</label>
+                        <input type="password" id="reg-password" placeholder="••••••••" required>
+                    </div>
+                    <button type="submit" class="btn btn-success" style="width: 100%; margin-top: 10px;">Crear Cuenta</button>
+                </form>
+                <p style="text-align: center; margin-top: 20px; font-size: 0.9rem; color: var(--text-secondary);">
+                    ¿Ya tienes cuenta? <a href="#" data-target="login" style="color: var(--primary); text-decoration: none;">Inicia sesión</a>
+                </p>
+            </div>
+        </div>
+
+        <!-- ==================== VISTAS DEL CLIENTE ==================== -->
+        <div class="view" id="view-client-catalog"></div>
+        <div class="view" id="view-client-cart"></div>
+        <div class="view" id="view-client-orders"></div>
+        <div class="view" id="view-client-addresses"></div>
+        <div class="view" id="view-client-pqrs"></div>
+
+        <!-- ==================== VISTAS DE LA TIENDA ==================== -->
+        <div class="view" id="view-store-dashboard"></div>
+        <div class="view" id="view-store-products"></div>
+        <div class="view" id="view-store-orders"></div>
+        <div class="view" id="view-store-pqrs"></div>
+
+    </div>
+
+    <!-- CARGA DE DEPENDENCIAS JAVASCRIPT (MVC NATIVO) -->
+    <script src="models/auth_model.js"></script>
+    <script src="models/product_model.js"></script>
+    <script src="models/order_model.js"></script>
+    <script src="models/pqrs_model.js"></script>
+    <script src="views/client_view.js"></script>
+    <script src="views/store_view.js"></script>
+    <script src="controllers/client_controller.js"></script>
+    <script src="controllers/store_controller.js"></script>
+    <script src="assets/js/app.js"></script>
+</body>
+</html>
